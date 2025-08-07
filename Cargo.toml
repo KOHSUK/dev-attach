@@ -1,0 +1,16 @@
+[package]
+name = "dev-attach"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+clap = { version = "4.0", features = ["derive"] }
+tokio = { version = "1.0", features = ["full"] }
+bollard = "0.14"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+thiserror = "1.0"
+dialoguer = "0.11"
+console = "0.15"
+hex = "0.4"
