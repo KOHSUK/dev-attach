@@ -60,18 +60,18 @@ async fn main() -> Result<()> {
             selected_container.name, selected_container.id
         );
 
-        println!("2. Looking for git worktrees...");
-        let worktrees = git_manager
-            .find_worktrees_in_container(&selected_container.id)
+        println!("2. Looking for workspace folders...");
+        let folders = git_manager
+            .find_folders_in_container(&selected_container.id, None)
             .await?;
-        let workspace_path = if worktrees.is_empty() {
-            println!("   No git worktrees found, using default path");
+        let workspace_path = if folders.is_empty() {
+            println!("   No workspace folders found, using default path");
             git_manager
                 .get_default_workspace_path(&selected_container.id)
                 .await?
         } else {
-            println!("   Found {} worktrees, using first one", worktrees.len());
-            let selected_path = &worktrees[0].path;
+            println!("   Found {} folders, using first one", folders.len());
+            let selected_path = &folders[0].path;
             git_manager
                 .validate_workspace_path(&selected_container.id, selected_path)
                 .await?
@@ -122,15 +122,15 @@ async fn main() -> Result<()> {
         );
 
         println!("2. Determining workspace path...");
-        let worktrees = git_manager
-            .find_worktrees_in_container(&selected_container.id)
+        let folders = git_manager
+            .find_folders_in_container(&selected_container.id, None)
             .await?;
-        let workspace_path = if worktrees.is_empty() {
+        let workspace_path = if folders.is_empty() {
             git_manager
                 .get_default_workspace_path(&selected_container.id)
                 .await?
         } else {
-            let selected_path = &worktrees[0].path;
+            let selected_path = &folders[0].path;
             git_manager
                 .validate_workspace_path(&selected_container.id, selected_path)
                 .await?
@@ -176,14 +176,14 @@ async fn main() -> Result<()> {
             "Selected container: {} ({})",
             selected_container.name, selected_container.id
         );
-        println!("Looking for git worktrees...");
+        println!("Looking for workspace folders...");
     }
 
-    let worktrees = git_manager
-        .find_worktrees_in_container(&selected_container.id)
+    let folders = git_manager
+        .find_folders_in_container(&selected_container.id, None)
         .await?;
-    let workspace_path = if let Some(worktree_idx) = ui.select_worktree(&worktrees)? {
-        let selected_path = &worktrees[worktree_idx].path;
+    let workspace_path = if let Some(folder_idx) = ui.select_workspace_folder(&folders)? {
+        let selected_path = &folders[folder_idx].path;
         git_manager
             .validate_workspace_path(&selected_container.id, selected_path)
             .await?

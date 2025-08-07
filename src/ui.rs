@@ -1,6 +1,6 @@
 use crate::container::Container;
 use crate::error::{DevAttachError, Result};
-use crate::git::Worktree;
+use crate::git::WorkspaceFolder;
 use crate::ide::IdeType;
 use console::Term;
 use dialoguer::{theme::ColorfulTheme, Confirm, Select};
@@ -38,28 +38,43 @@ impl InteractiveUI {
         }
     }
 
-    pub fn select_worktree(&self, worktrees: &[Worktree]) -> Result<Option<usize>> {
-        if worktrees.is_empty() {
+    pub fn select_workspace_folder(&self, folders: &[WorkspaceFolder]) -> Result<Option<usize>> {
+        if folders.is_empty() {
             return Ok(None);
         }
 
-        let mut items: Vec<String> = worktrees
+        let mut items: Vec<String> = folders
             .iter()
-            .map(|w| format!("{} ({})", w.path, w.branch))
+            .map(|f| {
+                let path_info = &f.path;
+                let type_info = match &f.folder_type {
+                    crate::git::FolderType::GitRepository => "📁 Git repo",
+                    crate::git::FolderType::Worktree => "🌿 Worktree",
+                    crate::git::FolderType::RegularFolder => "📂 Folder",
+                };
+
+                if let Some(ref branch) = f.branch {
+                    format!("{} {} ({})", type_info, path_info, branch)
+                } else {
+                    format!("{} {}", type_info, path_info)
+                }
+            })
             .collect();
 
-        items.push("Use default workspace path".to_string());
+        items.push("📋 Use default workspace path".to_string());
 
         let selection = Select::with_theme(&self.theme)
-            .with_prompt("Select a worktree (or use default):")
+            .with_prompt("Select a workspace folder (or use default):")
             .items(&items)
             .default(0)
             .interact_on_opt(&Term::stderr())?;
 
         match selection {
-            Some(index) if index < worktrees.len() => Ok(Some(index)),
+            Some(index) if index < folders.len() => Ok(Some(index)),
             Some(_) => Ok(None), // "Use default workspace path" was selected
-            None => Err(DevAttachError::Ui("No worktree selected".to_string())),
+            None => Err(DevAttachError::Ui(
+                "No workspace folder selected".to_string(),
+            )),
         }
     }
 
