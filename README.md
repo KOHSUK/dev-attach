@@ -1,13 +1,13 @@
 # dev-container-attach-tool
 
-🚀 **Dockerコンテナとgit worktree環境でのIDE開発を簡素化するRust製CLIツール**
+🚀 **Dockerコンテナ環境でのIDE開発を簡素化するRust製CLIツール**
 
 VSCode Remote Containerの複雑な接続コマンドを自動化し、インタラクティブなUIでコンテナとワークスペースを選択できます。
 
 ## ✨ 主な機能
 
 - 🐳 **起動中コンテナの自動検出** - 実行中のDockerコンテナを一覧表示し、選択可能
-- 🌿 **Git worktree対応** - コンテナ内のgit worktreeを検出し、適切なワークスペースで開始
+- 📁 **インテリジェントフォルダ検出** - コンテナ内の開発フォルダを自動検出し、Gitリポジトリ、プロジェクトフォルダ、通常フォルダを識別
 - 🖥️ **複数IDE対応** - VSCode、Cursor等を自動検出し、お好みのIDEで起動
 - ⚙️ **カスタマイズ可能な設定** - デフォルトIDE、パス設定等をTOMLで管理
 - 📝 **詳細ログ機能** - verbose、dry-runモードでデバッグを支援
@@ -95,7 +95,7 @@ OPTIONS:
 ### インタラクティブな操作フロー
 
 1. **コンテナ選択**: 起動中のDockerコンテナから選択
-2. **ワークスペース選択**: Git worktreeがある場合は選択、なければデフォルトパス使用
+2. **ワークスペース選択**: 検出された開発フォルダから選択、なければデフォルトパス使用
 3. **IDE選択**: 複数のIDEが利用可能な場合は選択
 4. **確認**: 実行予定のコマンドを確認後、IDEを起動
 
@@ -119,7 +119,7 @@ custom-ide = "custom-ide --attach"
 ### 設定項目の説明
 
 - `default_ide`: デフォルトで使用するIDE（code, cursor, custom-ide等）
-- `default_workspace_path`: Git worktreeが見つからない場合のデフォルトパス
+- `default_workspace_path`: 開発フォルダが見つからない場合のデフォルトパス
 - `ide_commands`: IDE別のコマンドテンプレート
 
 ## 🔍 対応IDE
@@ -135,10 +135,11 @@ custom-ide = "custom-ide --attach"
 - 起動中コンテナの自動検出とメタデータ取得
 - エラー時の適切なメッセージ表示
 
-### Git Worktree対応
-- `git worktree list`コマンドでworktree情報を取得
-- ブランチ、コミット情報の表示
-- Worktreeが存在しない場合の適切なフォールバック
+### 開発フォルダ検索
+- 複数の開発ディレクトリパスを自動検索（`/app`, `/workspace`, `/workspaces`, `/code`, `/src`, etc.）
+- プロジェクトファイルの検出（`package.json`, `Cargo.toml`, `go.mod`, `pom.xml`, etc.）
+- Gitリポジトリの自動認識とブランチ、コミット情報の表示
+- 後方互換性：既存のgit worktree機能をサポート
 
 ### IDE起動コマンド生成
 - コンテナIDとパスのHEXエンコーディング
@@ -167,7 +168,8 @@ dev-attach --docker-debug       # Docker接続診断
 ### テストカバレッジ
 - 設定管理機能のテスト
 - IDE検出とコマンド生成のテスト
-- Git worktreeパース機能のテスト
+- フォルダ検索とプロジェクト検出のテスト
+- Git情報解析機能のテスト
 - エラーハンドリングのテスト
 
 ## 🔧 トラブルシューティング
@@ -253,7 +255,7 @@ cargo doc --open
 
 1. **CLI Interface** - コマンドライン引数解析とメインフロー制御
 2. **Container Manager** - Dockerコンテナの検出・管理
-3. **Git Manager** - Git worktreeの検出・管理
+3. **Git Manager** - 開発フォルダの検索・管理（Git worktree、プロジェクトフォルダ等）
 4. **IDE Manager** - IDE起動コマンドの生成・実行
 5. **Config Manager** - 設定ファイルの読み書き
 6. **Interactive UI** - ユーザー選択インターフェース

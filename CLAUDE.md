@@ -4,7 +4,7 @@
 
 ## プロジェクト概要
 
-dev-container-attach-tool（バイナリ名：`dev-attach`）は、Dockerコンテナとgit worktree環境でのIDE開発を簡素化するRust製CLIツールです。VSCode Remote Containerの複雑な接続コマンドを自動化し、インタラクティブなUIでコンテナとワークスペースを選択できます。
+dev-container-attach-tool（バイナリ名：`dev-attach`）は、Dockerコンテナ環境でのIDE開発を簡素化するRust製CLIツールです。VSCode Remote Containerの複雑な接続コマンドを自動化し、インタラクティブなUIでコンテナと開発ワークスペースを選択できます。コンテナ内の開発フォルダを自動検出し、Git情報やプロジェクトファイルを考慮した最適なワークスペース選択を提供します。
 
 ## 開発環境
 
@@ -74,7 +74,7 @@ cargo run -- --test-workflow
 1. **メインフロー** (`src/main.rs`) - 非同期メインエントリーポイント、全体の制御フロー
 2. **CLI Interface** (`src/cli.rs`) - clap使用のコマンドライン引数解析
 3. **Container Manager** (`src/container.rs`) - bollardクレートでDocker APIとの通信
-4. **Git Manager** (`src/git.rs`) - Git worktreeの検出と管理
+4. **Git Manager** (`src/git.rs`) - 開発フォルダの検索と管理（Git worktree、プロジェクトフォルダ、通常フォルダ）
 5. **IDE Manager** (`src/ide.rs`) - IDE起動コマンドの生成と実行
 6. **Config Manager** (`src/config.rs`) - TOML設定ファイルの読み書き
 7. **Interactive UI** (`src/ui.rs`) - dialoguerを使用したユーザー選択インターフェース
@@ -85,7 +85,7 @@ cargo run -- --test-workflow
 1. CLI引数の解析（診断モードのチェック）
 2. 設定ファイルの読み込み
 3. Dockerコンテナの一覧取得と選択
-4. コンテナ内のGit worktreeの検出と選択
+4. コンテナ内の開発フォルダの検索と選択
 5. 利用可能IDEの検出と選択
 6. IDE起動コマンドの生成と実行
 
@@ -95,11 +95,13 @@ cargo run -- --test-workflow
 - **エラーハンドリング**: `Result<T, DevAttachError>`型でエラー伝播
 - **設定管理**: XDG Base Directory仕様準拠、TOML形式
 - **CLI設計**: 豊富な診断オプション（`--docker-debug`, `--test-*`等）
+- **智能フォルダ検索**: 開発ディレクトリとプロジェクトファイルの自動検出
+- **後方互換性**: 既存のgit worktree機能を維持しながら新機能を追加
 
 ### データ型とモデル
 
 - **Container**: Docker コンテナ情報（id, name, image, status）
-- **Worktree**: Git worktree情報（path, branch, commit）  
+- **WorkspaceFolder**: ワークスペースフォルダ情報（path, branch, commit, folder_type, is_git_repo）  
 - **Config**: アプリケーション設定（default_ide, workspace_path, ide_commands）
 - **IdeType**: サポートされるIDE種別の列挙型
 
@@ -118,3 +120,34 @@ cargo run -- --test-workflow
 - **エラー表示**: ユーザーフレンドリーなエラーメッセージ
 - **Docker統合**: Unix socket、Docker Desktop、TCP接続に対応
 - **IDE統合**: HEXエンコーディングによるVSCode Remote Container URI生成
+- **フォルダ検索**: 複数の開発ディレクトリパスと検索深度3での再帰的プロジェクト検出
+
+### 開発フォルダ検索機能の詳細
+
+#### 検索対象ディレクトリ
+- `/app` - 最も一般的なコンテナワークスペース
+- `/workspace` - Dev Container標準
+- `/workspaces` - VSCode Remote Container標準  
+- `/code` - コード専用ディレクトリ
+- `/src` - ソースコード
+- `/home` - ホームディレクトリ
+- `/opt` - オプションソフトウェア
+- `/usr/src` - システムソースコード
+- `/var/www` - Webアプリケーション
+
+#### プロジェクトファイル検出
+- `.git` - Gitリポジトリ
+- `package.json` - Node.js/npm
+- `Cargo.toml` - Rust
+- `go.mod` - Go
+- `pom.xml` - Java/Maven
+- `requirements.txt` - Python
+- `setup.py` - Python
+
+#### フォルダ種別の分類
+- **GitRepository**: `.git`ディレクトリを持つGitリポジトリ（Git情報を表示）
+- **Worktree**: Git worktree（後方互換性のため）
+- **RegularFolder**: 通常のフォルダ
+
+#### 後方互換性
+既存のgit worktree機能は`find_worktrees_in_container_legacy()`として保持され、git worktreeが検出された場合は優先的に使用されます。
