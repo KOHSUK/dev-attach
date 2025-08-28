@@ -32,6 +32,7 @@ cargo run
 cargo run -- --help
 cargo run -- --verbose
 cargo run -- --dry-run
+cargo run -- --file /path/to/workspace.code-workspace
 
 # テスト実行
 cargo test
@@ -82,28 +83,32 @@ cargo run -- --test-workflow
 
 ### アプリケーションフロー
 
-1. CLI引数の解析（診断モードのチェック）
-2. 設定ファイルの読み込み
+1. CLI引数の解析（診断モード、直接ファイル指定のチェック）
+2. 設定ファイルの読み込み（ローカル設定 → グローバル設定の優先順序）
 3. Dockerコンテナの一覧取得と選択
-4. コンテナ内の開発フォルダの検索と選択
+4. ワークスペース/ファイルの検索と選択:
+   - 直接ファイル指定（`--file`）の場合: ファイル存在確認
+   - インタラクティブ選択の場合: フォルダ検索 + ファイルパターン検索
 5. 利用可能IDEの検出と選択
-6. IDE起動コマンドの生成と実行
+6. IDE起動コマンドの生成と実行（フォルダ/ファイル自動判別）
 
 ### 重要な設計パターン
 
 - **非同期処理**: tokio使用、Docker API通信の最適化
 - **エラーハンドリング**: `Result<T, DevAttachError>`型でエラー伝播
-- **設定管理**: XDG Base Directory仕様準拠、TOML形式
-- **CLI設計**: 豊富な診断オプション（`--docker-debug`, `--test-*`等）
+- **設定管理**: ローカル設定優先のXDG Base Directory仕様準拠、TOML形式
+- **CLI設計**: 豊富な診断オプション（`--docker-debug`, `--test-*`等）+ ファイル直接指定（`--file`）
 - **智能フォルダ検索**: 開発ディレクトリとプロジェクトファイルの自動検出
-- **後方互換性**: 既存のgit worktree機能を維持しながら新機能を追加
+- **後方互換性**: 既存のgit worktree機能 + 設定ファイル形式の下位互換性を維持
+- **UI設計**: アイコンによるファイル/フォルダ識別、フルパス表示
 
 ### データ型とモデル
 
 - **Container**: Docker コンテナ情報（id, name, image, status）
-- **WorkspaceFolder**: ワークスペースフォルダ情報（path, branch, commit, folder_type, is_git_repo）  
-- **Config**: アプリケーション設定（default_ide, workspace_path, ide_commands）
+- **WorkspaceFolder**: ワークスペースフォルダ情報（path, branch, commit, folder_type, is_git_repo, matched_file_path）  
+- **Config**: アプリケーション設定（default_ide, workspace_path, search_file_patterns, ide_commands）
 - **IdeType**: サポートされるIDE種別の列挙型
+- **FolderType**: フォルダ種別（GitRepository, RegularFolder, Worktree）
 
 ## テストとデバッグ
 
@@ -151,3 +156,56 @@ cargo run -- --test-workflow
 
 #### 後方互換性
 既存のgit worktree機能は`find_worktrees_in_container_legacy()`として保持され、git worktreeが検出された場合は優先的に使用されます。
+
+## 新機能の技術詳細（v0.1.0+）
+
+### ファイル直接指定機能
+
+#### CLI拡張
+- `--file <PATH>` オプションを追加
+- ファイル存在確認をコンテナ内で実行: `docker exec <container> test -f <file>`
+- ディレクトリパスの自動抽出と検証
+
+#### IDE起動コマンド自動判別
+- `generate_attach_command_with_file()` メソッドで柔軟なコマンド生成
+- ファイル指定時: `--file-uri` フラグを使用
+- フォルダ指定時: `--folder-uri` フラグを使用（既存動作）
+
+### 検索ファイルパターン機能
+
+#### 設定拡張
+- `search_file_patterns: Vec<String>` フィールド追加
+- デフォルト値: `["*.code-workspace"]`
+- serdeの`#[serde(default)]`で後方互換性確保
+
+#### ファイル検索アルゴリズム
+- `find_files_by_patterns()` メソッドによるglob検索
+- 各開発ディレクトリで `find -name <pattern> -type f -maxdepth 3` を実行
+- 検出されたファイルは `WorkspaceFolder.matched_file_path` に格納
+
+### ローカル設定ファイル対応
+
+#### 設定ファイル検索順序
+```rust
+// 1. ローカル設定（プロジェクト固有）
+"./dev-attach/config.toml"
+
+// 2. グローバル設定（ユーザー全体）  
+"~/.config/dev-attach/config.toml"
+
+// 3. XDG仕様準拠
+"$XDG_CONFIG_HOME/dev-attach/config.toml"
+```
+
+### UI改善
+
+#### 表示形式の統一
+- ファイル: `📄 /full/path/to/file.code-workspace (branch)`
+- フォルダ（Git）: `📁 /full/path/to/folder (branch)`  
+- フォルダ（通常）: `📂 /full/path/to/folder`
+- Worktree: `🌿 /full/path/to/worktree (branch)`
+
+#### 実装上の改善点
+- フルパス表示による明確性向上
+- アイコンによる直感的な種別識別
+- 括弧表記から統一されたパス表示への変更

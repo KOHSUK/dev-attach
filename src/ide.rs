@@ -68,13 +68,34 @@ impl IdeManager {
         container_id: &str,
         path: &str,
     ) -> Result<String> {
+        self.generate_attach_command_with_file(ide, container_id, path, None)
+    }
+
+    pub fn generate_attach_command_with_file(
+        &self,
+        ide: &IdeType,
+        container_id: &str,
+        path: &str,
+        file_path: Option<&str>,
+    ) -> Result<String> {
         let command_name = ide.command_name();
-        let base_command = self
-            .config
-            .ide_commands
-            .get(command_name)
-            .cloned()
-            .unwrap_or_else(|| format!("{} --folder-uri", command_name));
+        
+        // Determine the appropriate command based on whether we're opening a file or folder
+        let base_command = if file_path.is_some() {
+            // For file opening, use --file-uri flag
+            self.config
+                .ide_commands
+                .get(command_name)
+                .map(|cmd| cmd.replace("--folder-uri", "--file-uri"))
+                .unwrap_or_else(|| format!("{} --file-uri", command_name))
+        } else {
+            // For folder opening, use existing behavior
+            self.config
+                .ide_commands
+                .get(command_name)
+                .cloned()
+                .unwrap_or_else(|| format!("{} --folder-uri", command_name))
+        };
 
         // Create the container configuration JSON according to VSCode Remote Container specification
         let container_config = json!({
@@ -87,10 +108,11 @@ impl IdeManager {
         let hex_encoded_config = hex::encode(config_json.as_bytes());
 
         // Build the URI according to VSCode Remote Container format
+        let target_path = file_path.unwrap_or(path);
         let container_uri = format!(
             "vscode-remote://attached-container+{}/{}",
             hex_encoded_config,
-            path.trim_start_matches('/')
+            target_path.trim_start_matches('/')
         );
 
         Ok(format!("{} \"{}\"", base_command, container_uri))

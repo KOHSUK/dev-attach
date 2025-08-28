@@ -9,6 +9,10 @@ pub struct Cli {
     #[arg(short, long)]
     pub ide: Option<String>,
 
+    /// Direct file path to open (workspace file, etc.)
+    #[arg(short, long)]
+    pub file: Option<String>,
+
     /// Show verbose output
     #[arg(short, long)]
     pub verbose: bool,

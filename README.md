@@ -23,6 +23,9 @@ dev-attach
 # 特定のIDEを指定
 dev-attach --ide code
 
+# 特定のワークスペースファイルを直接開く
+dev-attach --file /path/to/workspace.code-workspace
+
 # 実行予定のコマンドを確認（実行はしない）
 dev-attach --dry-run
 
@@ -82,6 +85,7 @@ dev-attach [OPTIONS]
 
 OPTIONS:
     -i, --ide <IDE>         使用するIDE（未指定時は自動検出）
+    -f, --file <FILE>       直接開くファイルパス（ワークスペースファイル等）
     -v, --verbose           詳細な出力を表示
         --dry-run           コマンドを表示するが実行しない
         --config            設定ファイルの場所を表示
@@ -95,24 +99,29 @@ OPTIONS:
 ### インタラクティブな操作フロー
 
 1. **コンテナ選択**: 起動中のDockerコンテナから選択
-2. **ワークスペース選択**: 検出された開発フォルダから選択、なければデフォルトパス使用
+2. **ワークスペース/ファイル選択**: 
+   - 📁 **フォルダ**: Gitリポジトリやプロジェクトフォルダから選択
+   - 📄 **ファイル**: `.code-workspace`等のワークスペースファイルから選択
+   - フルパス表示でアイコンによる種別識別が可能
 3. **IDE選択**: 複数のIDEが利用可能な場合は選択
-4. **確認**: 実行予定のコマンドを確認後、IDEを起動
+4. **確認**: 実行予定のコマンドを確認後、IDEを起動（フォルダは`--folder-uri`、ファイルは`--file-uri`で起動）
 
 ### 設定ファイル
 
-設定ファイルは以下の場所に自動作成されます：
-- Linux/macOS: `~/.config/dev-attach/config.toml`
-- カスタムパス: `$XDG_CONFIG_HOME/dev-attach/config.toml`
+設定ファイルは以下の優先順序で検索・作成されます：
+1. **ローカル設定**: `./.dev-attach/config.toml` (プロジェクト固有)
+2. **グローバル設定**: `~/.config/dev-attach/config.toml` (ユーザー全体)
+3. **カスタムパス**: `$XDG_CONFIG_HOME/dev-attach/config.toml`
 
 **設定例：**
 ```toml
 default_ide = "code"
 default_workspace_path = "/app"
+search_file_patterns = ["*.code-workspace", "*.sublime-workspace"]
 
 [ide_commands]
-code = "code --remote-containers"
-cursor = "cursor --remote-containers"
+code = "code --folder-uri"
+cursor = "cursor --folder-uri"
 custom-ide = "custom-ide --attach"
 ```
 
@@ -120,7 +129,8 @@ custom-ide = "custom-ide --attach"
 
 - `default_ide`: デフォルトで使用するIDE（code, cursor, custom-ide等）
 - `default_workspace_path`: 開発フォルダが見つからない場合のデフォルトパス
-- `ide_commands`: IDE別のコマンドテンプレート
+- `search_file_patterns`: 自動検索するファイルのパターン（globパターン対応）
+- `ide_commands`: IDE別のコマンドテンプレート（フォルダ用は`--folder-uri`、ファイル用は自動で`--file-uri`に変換）
 
 ## 🔍 対応IDE
 

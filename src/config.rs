@@ -7,7 +7,13 @@ use std::path::PathBuf;
 pub struct Config {
     pub default_ide: Option<String>,
     pub default_workspace_path: String,
+    #[serde(default = "default_search_file_patterns")]
+    pub search_file_patterns: Vec<String>,
     pub ide_commands: HashMap<String, String>,
+}
+
+fn default_search_file_patterns() -> Vec<String> {
+    vec!["*.code-workspace".to_string()]
 }
 
 impl Default for Config {
@@ -19,6 +25,7 @@ impl Default for Config {
         Self {
             default_ide: None,
             default_workspace_path: "/app".to_string(),
+            search_file_patterns: vec!["*.code-workspace".to_string()],
             ide_commands,
         }
     }
@@ -52,6 +59,13 @@ impl Config {
     }
 
     pub fn get_config_path() -> PathBuf {
+        // Check for local config first
+        let local_config = PathBuf::from(".").join(".dev-attach").join("config.toml");
+        if local_config.exists() {
+            return local_config;
+        }
+
+        // Fall back to global config
         if let Ok(config_home) = std::env::var("XDG_CONFIG_HOME") {
             PathBuf::from(config_home)
                 .join("dev-attach")

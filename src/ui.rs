@@ -46,17 +46,26 @@ impl InteractiveUI {
         let mut items: Vec<String> = folders
             .iter()
             .map(|f| {
-                let path_info = &f.path;
-                let type_info = match &f.folder_type {
-                    crate::git::FolderType::GitRepository => "📁 Git repo",
-                    crate::git::FolderType::Worktree => "🌿 Worktree",
-                    crate::git::FolderType::RegularFolder => "📂 Folder",
-                };
-
-                if let Some(ref branch) = f.branch {
-                    format!("{} {} ({})", type_info, path_info, branch)
+                // If there's a matched file, show the file with file icon
+                if let Some(ref file_path) = f.matched_file_path {
+                    if let Some(ref branch) = f.branch {
+                        format!("📄 {} ({})", file_path, branch)
+                    } else {
+                        format!("📄 {}", file_path)
+                    }
                 } else {
-                    format!("{} {}", type_info, path_info)
+                    // Show folder with appropriate icon based on type
+                    let folder_icon = match &f.folder_type {
+                        crate::git::FolderType::GitRepository => "📁",
+                        crate::git::FolderType::Worktree => "🌿",
+                        crate::git::FolderType::RegularFolder => "📂",
+                    };
+
+                    if let Some(ref branch) = f.branch {
+                        format!("{} {} ({})", folder_icon, f.path, branch)
+                    } else {
+                        format!("{} {}", folder_icon, f.path)
+                    }
                 }
             })
             .collect();

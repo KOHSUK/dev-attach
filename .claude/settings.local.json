@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(find:*)",
+      "Bash(cargo:*)",
+      "Bash(cursor --remote-containers \"vscode-remote://attached-container+63363535666261393338643765343339363436383165353064396166393635626439623331366137346439333936313366336638613366646133626262613938/2f776f726b737061636573\")"
+    ],
+    "deny": []
+  }
+}

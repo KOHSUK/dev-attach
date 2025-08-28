@@ -14,6 +14,7 @@ use error::{DevAttachError, Result};
 use git::GitManager;
 use ide::IdeManager;
 use ui::InteractiveUI;
+use tokio::process::Command;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -62,7 +63,7 @@ async fn main() -> Result<()> {
 
         println!("2. Looking for workspace folders...");
         let folders = git_manager
-            .find_folders_in_container(&selected_container.id, None)
+            .find_folders_in_container(&selected_container.id, None, &config.search_file_patterns)
             .await?;
         let workspace_path = if folders.is_empty() {
             println!("   No workspace folders found, using default path");
@@ -123,7 +124,7 @@ async fn main() -> Result<()> {
 
         println!("2. Determining workspace path...");
         let folders = git_manager
-            .find_folders_in_container(&selected_container.id, None)
+            .find_folders_in_container(&selected_container.id, None, &config.search_file_patterns)
             .await?;
         let workspace_path = if folders.is_empty() {
             git_manager
@@ -179,18 +180,62 @@ async fn main() -> Result<()> {
         println!("Looking for workspace folders...");
     }
 
-    let folders = git_manager
-        .find_folders_in_container(&selected_container.id, None)
-        .await?;
-    let workspace_path = if let Some(folder_idx) = ui.select_workspace_folder(&folders)? {
-        let selected_path = &folders[folder_idx].path;
-        git_manager
-            .validate_workspace_path(&selected_container.id, selected_path)
+    // Handle direct file specification
+    let (workspace_path, target_file) = if let Some(file_path) = &args.file {
+        // Direct file specification - validate the file exists in container
+        let file_exists = Command::new("docker")
+            .args(&["exec", &selected_container.id, "test", "-f", file_path])
+            .output()
             .await?
+            .status
+            .success();
+        
+        if !file_exists {
+            return Err(DevAttachError::Git(format!(
+                "File not found in container: {}",
+                file_path
+            )));
+        }
+
+        let dir_path = std::path::Path::new(file_path)
+            .parent()
+            .and_then(|p| p.to_str())
+            .unwrap_or("/");
+        
+        let validated_path = git_manager
+            .validate_workspace_path(&selected_container.id, dir_path)
+            .await?;
+        
+        (validated_path, Some(file_path.clone()))
     } else {
-        git_manager
-            .get_default_workspace_path(&selected_container.id)
-            .await?
+        // Normal folder selection process
+        let folders = git_manager
+            .find_folders_in_container(&selected_container.id, None, &config.search_file_patterns)
+            .await?;
+        
+        let (path, file) = if let Some(folder_idx) = ui.select_workspace_folder(&folders)? {
+            let selected_folder = &folders[folder_idx];
+            
+            // If a file was matched in this folder, use the file path directly
+            if let Some(ref matched_file) = selected_folder.matched_file_path {
+                let validated_path = git_manager
+                    .validate_workspace_path(&selected_container.id, &selected_folder.path)
+                    .await?;
+                (validated_path, Some(matched_file.clone()))
+            } else {
+                let validated_path = git_manager
+                    .validate_workspace_path(&selected_container.id, &selected_folder.path)
+                    .await?;
+                (validated_path, None)
+            }
+        } else {
+            let default_path = git_manager
+                .get_default_workspace_path(&selected_container.id)
+                .await?;
+            (default_path, None)
+        };
+        
+        (path, file)
     };
 
     if args.verbose {
@@ -223,11 +268,20 @@ async fn main() -> Result<()> {
         available_ides[ide_idx].clone()
     };
 
-    let command = ide_manager.generate_attach_command(
-        &selected_ide,
-        &selected_container.id,
-        &workspace_path,
-    )?;
+    let command = if let Some(ref file_path) = target_file {
+        ide_manager.generate_attach_command_with_file(
+            &selected_ide,
+            &selected_container.id,
+            &workspace_path,
+            Some(file_path),
+        )?
+    } else {
+        ide_manager.generate_attach_command(
+            &selected_ide,
+            &selected_container.id,
+            &workspace_path,
+        )?
+    };
 
     if args.dry_run {
         println!("Would execute: {}", command);

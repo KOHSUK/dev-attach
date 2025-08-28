@@ -9,6 +9,7 @@ pub struct WorkspaceFolder {
     pub commit: Option<String>,
     pub is_git_repo: bool,
     pub folder_type: FolderType,
+    pub matched_file_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -29,6 +30,7 @@ impl GitManager {
         &self,
         container_id: &str,
         base_path: Option<&str>,
+        search_patterns: &[String],
     ) -> Result<Vec<WorkspaceFolder>> {
         let search_path = base_path.unwrap_or("/");
 
@@ -41,7 +43,7 @@ impl GitManager {
         }
 
         // If no worktrees found, search for folders with potential development content
-        self.find_development_folders(container_id, search_path)
+        self.find_development_folders(container_id, search_path, search_patterns)
             .await
     }
 
@@ -73,6 +75,7 @@ impl GitManager {
         &self,
         container_id: &str,
         _search_path: &str,
+        search_patterns: &[String],
     ) -> Result<Vec<WorkspaceFolder>> {
         let mut folders = Vec::new();
 
@@ -97,6 +100,10 @@ impl GitManager {
                 // Search for subdirectories that might contain projects
                 let subdirs = self.find_project_subdirectories(container_id, path).await?;
                 folders.extend(subdirs);
+
+                // Search for files matching the search patterns
+                let files = self.find_files_by_patterns(container_id, path, search_patterns).await?;
+                folders.extend(files);
             }
         }
 
@@ -108,6 +115,56 @@ impl GitManager {
             (_, FolderType::Worktree) => std::cmp::Ordering::Greater,
             _ => a.path.cmp(&b.path),
         });
+
+        Ok(folders)
+    }
+
+    async fn find_files_by_patterns(
+        &self,
+        container_id: &str,
+        parent_path: &str,
+        patterns: &[String],
+    ) -> Result<Vec<WorkspaceFolder>> {
+        if patterns.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut folders = Vec::new();
+
+        for pattern in patterns {
+            let output = Command::new("docker")
+                .args(&[
+                    "exec",
+                    container_id,
+                    "find",
+                    parent_path,
+                    "-maxdepth",
+                    "3",
+                    "-name",
+                    pattern,
+                    "-type",
+                    "f",
+                ])
+                .output()
+                .await?;
+
+            if output.status.success() {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                for line in stdout.lines() {
+                    if !line.trim().is_empty() {
+                        let file_path = line.trim();
+                        let dir_path = std::path::Path::new(file_path)
+                            .parent()
+                            .and_then(|p| p.to_str())
+                            .unwrap_or(parent_path);
+
+                        let mut folder_info = self.analyze_folder(container_id, dir_path).await?;
+                        folder_info.matched_file_path = Some(file_path.to_string());
+                        folders.push(folder_info);
+                    }
+                }
+            }
+        }
 
         Ok(folders)
     }
@@ -197,6 +254,7 @@ impl GitManager {
             commit,
             is_git_repo: is_git,
             folder_type,
+            matched_file_path: None,
         })
     }
 
@@ -327,6 +385,7 @@ impl GitManager {
                     commit: None,
                     is_git_repo: true,
                     folder_type: FolderType::Worktree,
+                    matched_file_path: None,
                 });
             } else if line.starts_with("branch ") {
                 if let Some(ref mut folder) = current_folder {
